@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below, and cite Inagaki, Khovanova and Luo for the problem and the conjecture."
+title: "The bottom triangle of the intermediate firing configuration on N^2"
+type: software
+authors:
+  - family-names: Norris
+    given-names: Finnegan
+    affiliation: Independent researcher
+date-released: 2026-12-19
+year: 2026
+url: "https://github.com/12fn/chipfire-bottom-triangle"
+repository-code: "https://github.com/12fn/chipfire-bottom-triangle"
+license: Apache-2.0
+keywords:
+  - chip-firing
+  - directed lattice
+  - floor averaging
+  - formal verification
+  - Lean 4
+references:
+  - type: article
+    authors:
+      - family-names: Inagaki
+        given-names: Ryota
+      - family-names: Khovanova
+        given-names: Tanya
+      - family-names: Luo
+        given-names: Austin
+    title: "Chip-firing on the lattice of nonnegative integer points"
+    year: 2026
+    identifiers:
+      - type: other
+        value: "arXiv:2601.09125v2"

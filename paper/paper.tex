@@ -1,0 +1,723 @@
+% Build: tectonic paper.tex  (XeTeX engine; the Lean listing needs a Unicode monospace font)
+\documentclass[11pt]{amsart}
+\usepackage[margin=1in,top=0.95in,bottom=0.95in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[no-math]{fontspec}
+\setmonofont{DejaVu Sans Mono}[Scale=0.80]
+\usepackage{booktabs,array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{fancyvrb}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\numberwithin{equation}{section}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\fl}[1]{\left\lfloor #1\right\rfloor}
+\newcommand{\tw}[1]{\texttt{#1}}
+\newcommand{\Dl}{\Delta}
+\newcommand{\Dd}{\Delta^{2}}
+
+\title[The bottom triangle of the intermediate firing configuration]{The bottom triangle of the intermediate\\ firing configuration on $\mathbb{N}^2$}
+\thanks{Draft preprint, not peer reviewed. Lean development, programs and outputs: \url{https://github.com/12fn/chipfire-bottom-triangle}.}
+\author{Finnegan Norris}
+\address{Independent researcher}
+\date{December 2026}
+\subjclass[2020]{05C57; 05A15, 68V15}
+\keywords{chip-firing, directed lattice, floor averaging, formal verification, Lean}
+
+\begin{document}
+\emergencystretch=3em
+\begin{abstract}
+Start $2^n$ chips at the origin of the directed lattice $\N^2$, in which every vertex sends one chip to each of its
+two out-neighbours when it fires. The intermediate firing configuration $F_n$ records how many chips each vertex
+receives. Inagaki, Khovanova and Luo conjectured that the number of rows in the bottom triangle of $F_n$ (the longest
+final run of rows in which each row has one nonzero entry fewer than the row before) equals the length of the longest
+row of $F_n$ minus one. We prove this for every $n\ge 1$, and more generally for any initial pile of at least two
+chips. The proof works with the firing counts of each row, which evolve by floor-averaging. We show that a shape
+condition on second differences is preserved by floor-averaging, and use it to run a backward induction from a
+hypothetical bad row to the initial pile. This shows that the row lengths never go down, down, up, which is the
+only way the conjecture could fail. The proof for $2^n$ chips has been checked in the Lean~4 proof assistant.
+\end{abstract}
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{The problem}
+Inagaki, Khovanova and Luo~\cite{IKL} study the following chip-firing game. The vertices are the points of
+$\N^2=\{(x,y):x,y\in\Z_{\ge0}\}$, and the vertex $(x,y)$ has the two out-neighbours $(x+1,y)$ and $(x,y+1)$.
+Initially $2^n$ chips sit at the origin. A vertex holding at least two chips may fire, sending one chip to each
+out-neighbour, and the game runs until no vertex can fire. It always terminates, and every vertex fires the same
+number of times whatever order is used~\cite[Lemmas 2.2 and 2.3]{IKL}. Row $i$ is the set of vertices with
+$x+y=i$. The \emph{intermediate firing configuration} $F_n$ assigns to $(x,y)$ the number of chips at $(x,y)$ when
+the rows are fired one at a time, after all rows above row $x+y$ have finished firing~\cite[\S4.1]{IKL}; this is
+the total number of chips that ever reach $(x,y)$. The \emph{length} of a row of $F_n$ is its number of nonzero
+entries~\cite[\S6.2]{IKL}.
+
+Figure~\ref{fig:F4} shows $F_4$. Its rows first grow, then the lengths oscillate, and the table ends in a
+triangle of rows whose lengths drop by one at each step. The authors call this the bottom triangle:
+\begin{quote}
+``We define the bottom triangle as the largest set of rows at the bottom of $F_n$ such that each next row has one fewer
+entry than the previous one.''~\cite[\S7]{IKL}
+\end{quote}
+They prove that every row of the bottom triangle is a \emph{minimal row}~\cite[Lemma 7.1, Proposition 7.2]{IKL},
+and, from computations for $n\le 12$, they state the following conjecture (Section~7 of~\cite{IKL} assumes $n\ge1$
+throughout).
+
+\begin{conjecture}[{\cite[Conjecture 7.3]{IKL}}]\label{conj:IKL}
+``The number of rows in the bottom triangle of $F_n$ equals the length of the longest row of $F_n$ minus $1$.''
+\end{conjecture}
+
+For $F_4$ the longest rows have length $5$ and the bottom triangle consists of the last four rows.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=0.82cm,y=0.52cm]
+  \fill[gray!18,rounded corners=2pt] (-2.65,-5.5) -- (2.65,-5.5) -- (1.05,-9.5) -- (-1.05,-9.5) -- cycle;
+  \foreach \i/\m/\row in {0/1/{16},1/2/{8,8},2/3/{4,8,4},3/4/{2,6,6,2},4/5/{1,4,6,4,1},5/4/{2,5,5,2},
+                          6/5/{1,3,4,3,1},7/4/{1,3,3,1},8/3/{1,2,1},9/2/{1,1}} {
+    \node[anchor=east,font=\footnotesize,text=gray] at (-4.3,-\i) {row $\i$};
+    \node[anchor=west,font=\footnotesize,text=gray] at (4.1,-\i) {$\ell_{\i}=\m$};
+    \foreach \v [count=\k] in \row {
+      \node[font=\small] at ({\k-(\m+1)/2},-\i) {$\v$};
+    }
+  }
+\end{tikzpicture}
+\caption{The nonzero entries of $F_4$ (rows $0$--$9$; row $10$ and all later rows are zero), as in~\cite[Figure 4]{IKL}.
+Row $i$ lists $F_4(x,i-x)$. The shaded rows $6$--$9$ form the bottom triangle. The longest rows (rows $4$ and $6$) have
+length $L=5$, and the bottom triangle has $L-1=4$ rows.}
+\label{fig:F4}
+\end{figure}
+
+\subsection{Results}
+We prove the conjecture.
+
+\begin{theorem}\label{thm:main}
+For every $n\ge 1$, the number of rows in the bottom triangle of $F_n$ equals the length of the longest row of $F_n$
+minus~$1$.
+\end{theorem}
+
+For $n=0$ the statement is false for a trivial reason (Remark~\ref{rem:n0}), which is why~\cite[\S7]{IKL} assumes
+$n\ge1$. The proof does not use that the number of chips is a power of two. Let $F^{(M)}$ be defined like $F_n$
+but starting from $M$ chips at the origin, so that $F_n=F^{(2^n)}$. Write $\ell_i$ for the length of row $i$, $N$
+for the number of nonzero rows (rows $0,\dots,N-1$), and $L=\max_i \ell_i$.
+
+\begin{theorem}\label{thm:general}
+Let $M\ge 2$ and let $\ell_i$, $N$, $L$ be as above for $F^{(M)}$. Then the following hold.
+\begin{enumerate}
+\item[(a)] $N$ is finite, $\ell_0=1$, $\ell_1=2$, $\ell_{N-1}=2$, and $\ell_{i+1}-\ell_i\in\{1,-1\}$ for
+$0\le i\le N-2$.
+\item[(b)] The lengths never go down, down, up: there is no $i$ with $i+3\le N-1$ and
+$(\ell_{i+1},\ell_{i+2},\ell_{i+3})=(\ell_i-1,\ell_i-2,\ell_i-1)$.
+\item[(c)] If $s$ is the last index with $\ell_s=L$, then $\ell_i=L-(i-s)$ for $s\le i\le N-1$, and the bottom
+triangle consists of the $N-s=L-1$ rows $s,\dots,N-1$.
+\end{enumerate}
+\end{theorem}
+
+For $M=2^n$, part (a) is due to Inagaki, Khovanova and Luo: the $\pm1$ steps are~\cite[Theorem 6.2]{IKL}, and the
+last nonzero row is $(1,1)$ by the discussion after~\cite[Proposition 7.2]{IKL}. Our proof of (a) is independent of
+theirs. Theorem~\ref{thm:main} is the case $M=2^n$ of part~(c). Part~(c) also says where the bottom triangle starts:
+at the last row of maximal length.
+
+\subsection{Outline of the proof}
+Part (c) follows from (a) and (b) by an elementary argument on $\pm1$ sequences (Section~\ref{sec:proof}): after the
+last maximum the lengths can only go down, and a down step followed by an up step would either create a new maximum
+or contain a down-down-up. So the work is in~(b).
+
+We do not work with $F^{(M)}$ directly but with the firing counts $u_r(j)=\fl{F^{(M)}(j,r-j)/2}$ of row $r$. These
+evolve by the floor-averaging rule
+\[
+u_{r+1}(j)=\fl{\frac{u_r(j-1)+u_r(j)}{2}},\qquad u_0=\fl{M/2}\cdot\delta_0,
+\]
+and row $r+1$ of $F^{(M)}$ is $u_r(x-1)+u_r(x)$ (Lemma~\ref{lem:bridge}). In these terms a down-down-up in the
+row lengths forces the row $u_r$ to begin $1,1,{\ge}5$ or $1,2,{\ge}4$ (Proposition~\ref{prop:noddu}). Two ingredients
+rule this out.
+\begin{enumerate}
+\item A \emph{bell shape} invariant: the second differences of a row never change sign in the pattern
+$-,+,-$. Floor-averaging preserves this for arbitrary integer sequences (Proposition~\ref{prop:bell}), by a local
+parity argument on four consecutive entries (Lemma~\ref{lem:local}). Bell shape excludes $1,1,{\ge}5$ directly.
+\item A \emph{backward induction}: if a row begins with the staircase $1,2,\dots,k,{\ge}k+2$ with $k\ge2$, then
+bell shape forces the previous row to begin with the longer staircase $1,2,\dots,k+1,{\ge}k+3$, one place to the
+left (Lemma~\ref{lem:back}). Following this back to row $0$, a single pile, gives a contradiction.
+\end{enumerate}
+The backward step is needed: a single row can satisfy all the local conditions known for rows of $F_n$, and be
+bell-shaped, and still be followed by a down-down-up (Remark~\ref{rem:local}).
+
+The proof does not use~\cite[Theorem 6.1]{IKL} (the increase of the entries towards the middle of a row), nor the
+minimal rows of~\cite[Lemma 7.1, Proposition 7.2]{IKL}. Bell shape is a statement of the same kind
+as~\cite[Theorem 9.4]{IKL}, which concerns the first differences of the rows of $F_n$ in their left halves, and
+Lemma~\ref{lem:local} plays the role of~\cite[Lemma 9.3]{IKL} for the rule $\fl{(a+b)/2}$ in place of
+$\fl{a/2}+\fl{b/2}$. We are not aware of a previous proof of Conjecture~\ref{conj:IKL}.
+
+The whole proof of Theorem~\ref{thm:main} has been formalised in Lean~4 with Mathlib (Section~\ref{sec:lean}).
+
+\subsection{Methods and tool disclosure}\label{sec:ai}
+The proof in this paper (the reduction to firing counts, the bell-shape invariant, the backward induction) and its
+Lean~4 formalisation were produced by AI agents (Anthropic's Claude models) working on a problem chosen by the author
+and under the author's direction. The supporting computations of Section~\ref{sec:comp} were written and run by the same
+agents; a second, independent implementation was written for this paper. The text of this paper was drafted by an AI
+agent. No part of the argument has been checked line by line by a human referee. Independently of how it was produced,
+the correctness of Theorem~\ref{thm:main}, in the form stated in Section~\ref{sec:lean}, is certified by the Lean
+kernel; Theorem~\ref{thm:general} for general $M$ is proved on paper only and checked by computer for $M\le3000$. The
+author takes responsibility for the content.
+
+\section{Preliminaries}\label{sec:prelim}
+
+Let $M\ge1$. We start with $M$ chips at the origin, fire row by row as in~\cite[\S4.1]{IKL}, and let $F(x,y)$ be the
+number of chips that reach $(x,y)$; we write $F=F^{(M)}$ when $M$ matters, and $F_n=F^{(2^n)}$. We set $F(x,y)=0$
+for $(x,y)\in\Z^2\setminus\N^2$. All chips reaching a vertex of row $i\ge1$ come from row $i-1$, and a vertex that
+receives $m$ chips fires $\fl{m/2}$ times~\cite[proof of Lemma 2.3]{IKL}. Hence
+\begin{equation}\label{eq:rec}
+F(0,0)=M,\qquad F(x,y)=\fl{\frac{F(x-1,y)}{2}}+\fl{\frac{F(x,y-1)}{2}}\quad\text{for }(x,y)\in\N^2\setminus\{(0,0)\}.
+\end{equation}
+From now on, \eqref{eq:rec} is our definition of $F$; the Lean formalisation (Section~\ref{sec:lean}) uses the same
+definition.
+
+Row $i$ of $F$ is $(F(x,i-x))_{0\le x\le i}$. (The paper~\cite{IKL} lists rows in order of decreasing $x$. The
+order does not matter here.) Its length is
+\[
+\ell_i=\#\{x: 0\le x\le i,\ F(x,i-x)\neq0\}.
+\]
+If row $i$ is zero then so is row $i+1$, by~\eqref{eq:rec}; so the nonzero rows are rows $0,\dots,N-1$ for some
+$N\in\{1,2,\dots\}\cup\{\infty\}$. We show in Lemma~\ref{lem:term} that $N<\infty$; for $M=2^n$ this
+is~\cite[Lemma 2.2]{IKL}. Let $L=\max_i\ell_i$.
+
+\begin{definition}\label{def:bt}
+Suppose $N<\infty$. The \emph{bottom triangle} of $F$ consists of the last $J$ nonzero rows, rows $N-J,\dots,N-1$,
+where $J$ is the largest integer with $1\le J\le N$ such that
+\[
+\ell_{i+1}=\ell_i-1\qquad\text{for all } i \text{ with } N-J\le i\le N-2 .
+\]
+\end{definition}
+
+The condition is empty for $J=1$, so $J$ is well defined; the last row alone always qualifies. This matches the
+examples of~\cite{IKL}: for $n=9$ the bottom triangle consists of the rows of lengths $13,12,\dots,2$, so $J=12$
+\cite[Example 6]{IKL}, and in $F_4$ it consists of rows $6$--$9$ (Figure~\ref{fig:F4}).
+
+\begin{remark}[The case $n=0$]\label{rem:n0}
+For $n=0$ (one chip) $F_0$ has the single nonzero row $(1)$. Its bottom triangle is that row, so it has $1$ row,
+while the longest row has length $1$. So Conjecture~\ref{conj:IKL} fails for $n=0$, which~\cite[\S7]{IKL} excludes
+by assumption. In Theorem~\ref{thm:general} this is the case $M=1$, excluded by $M\ge2$.
+\end{remark}
+
+\section{Floor-averaging and bell shape}\label{sec:bell}
+
+In this section and the next, a \emph{sequence} is a function $v\colon\Z\to\Z$. Its first and second differences are
+\[
+\Dl v(i)=v(i+1)-v(i),\qquad \Dd v(i)=v(i+1)-2v(i)+v(i-1)=\Dl v(i)-\Dl v(i-1).
+\]
+\emph{Floor-averaging} is the map $v\mapsto\Phi v$, where
+\[
+(\Phi v)(j)=\fl{\frac{v(j-1)+v(j)}{2}}.
+\]
+
+\begin{definition}\label{def:bell}
+A sequence $v$ is \emph{bell-shaped} if there are no integers $i<j<k$ with
+\[
+\Dd v(i)<0,\qquad \Dd v(j)>0,\qquad \Dd v(k)<0.
+\]
+\end{definition}
+
+Equivalently, all indices with $\Dd v<0$ lie in an interval on which $\Dd v\le0$. For a finitely supported nonnegative
+sequence this means that $\Dl v$ first weakly increases, then weakly decreases, then weakly increases back to $0$,
+which is the discrete version of the shape of a Gaussian density. For example, if $c\ge0$ and $\delta_0$ is the
+sequence with $\delta_0(0)=1$ and $\delta_0(j)=0$ for $j\neq0$, then $c\,\delta_0$ is bell-shaped: its second
+differences are $c,-2c,c$ at $-1,0,1$ and $0$ elsewhere.
+
+\begin{lemma}\label{lem:local}
+Let $a,b,c,d\in\Z$ and
+\[
+\Theta=\fl{\frac{c+d}{2}}-2\fl{\frac{b+c}{2}}+\fl{\frac{a+b}{2}}.
+\]
+\begin{enumerate}
+\item[(i)] If $a-2b+c\ge0$ and $b-2c+d\ge0$, then $\Theta\ge0$.
+\item[(ii)] If $a-2b+c\le0$ and $b-2c+d\le0$, then $\Theta\le0$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Put $X=a+b$, $Y=c+d$ and $Z=b+c$, so that $\Theta=\fl{X/2}+\fl{Y/2}-2\fl{Z/2}$ and $X+Y-2Z=(a-2b+c)+(b-2c+d)$.
+
+(i) Here $X+Y\ge 2Z$. Since $\fl{t/2}\ge(t-1)/2$ for every integer $t$, with equality exactly when $t$ is odd,
+\[
+\fl{X/2}+\fl{Y/2}\ \ge\ \tfrac{X+Y}{2}-1\ \ge\ Z-1 .
+\]
+If $Z$ is odd, then $2\fl{Z/2}=Z-1$ and $\Theta\ge0$. Let $Z$ be even; we must show $\fl{X/2}+\fl{Y/2}\ge Z$. If
+$X+Y\ge2Z+1$, then $\fl{X/2}+\fl{Y/2}\ge Z-\tfrac12$, and the left side is an integer. Otherwise $X+Y=2Z$, and
+$\fl{X/2}+\fl{Y/2}=Z-1$ would force $X$ and $Y$ to be odd. But $X+Y=2Z$ means that the two nonnegative numbers
+$a-2b+c$ and $b-2c+d$ sum to $0$, so both vanish and $a,b,c,d$ is an arithmetic progression, say with difference
+$e$. Then $X=2a+e$ odd forces $e$ odd, and then $Z=2a+3e$ is odd, a contradiction.
+
+(ii) Here $X+Y\le2Z$, and $\fl{X/2}+\fl{Y/2}\le\tfrac{X+Y}{2}\le Z$. If $Z$ is even, $\Theta\le0$. Let $Z$ be odd;
+we must show $\fl{X/2}+\fl{Y/2}\le Z-1$. Equality with $Z$ would force $X+Y=2Z$ with $X$ and $Y$ even. As in (i),
+$a,b,c,d$ is then an arithmetic progression with difference $e$; $X=2a+e$ even forces $e$ even, so $Z=2a+3e$ is
+even, a contradiction.
+\end{proof}
+
+\begin{proposition}\label{prop:bell}
+If $v$ is bell-shaped, then $\Phi v$ is bell-shaped.
+\end{proposition}
+
+\begin{proof}
+Let $w=\Phi v$ and fix $i\in\Z$. Applying the definition of $\Phi$ at $i+1$, $i$ and $i-1$,
+\[
+\Dd w(i)=\fl{\tfrac{v(i)+v(i+1)}{2}}-2\fl{\tfrac{v(i-1)+v(i)}{2}}+\fl{\tfrac{v(i-2)+v(i-1)}{2}},
+\]
+which is $\Theta$ of Lemma~\ref{lem:local} for $(a,b,c,d)=(v(i-2),v(i-1),v(i),v(i+1))$. For this choice
+$a-2b+c=\Dd v(i-1)$ and $b-2c+d=\Dd v(i)$. By Lemma~\ref{lem:local}(i), if $\Dd w(i)<0$ then $\Dd v(i')<0$ for some
+$i'\in\{i-1,i\}$; by Lemma~\ref{lem:local}(ii), if $\Dd w(i)>0$ then $\Dd v(i')>0$ for some $i'\in\{i-1,i\}$.
+
+Suppose $i<j<k$ and $\Dd w$ is negative at $i$, positive at $j$ and negative at $k$. Choose $i'\in\{i-1,i\}$,
+$j'\in\{j-1,j\}$, $k'\in\{k-1,k\}$ with $\Dd v(i')<0$, $\Dd v(j')>0$, $\Dd v(k')<0$. Then
+$i'\le i\le j-1\le j'$, and $i'\neq j'$ because $\Dd v(i')$ and $\Dd v(j')$ have opposite signs; so $i'<j'$.
+Likewise $j'<k'$. This contradicts the bell shape of $v$.
+\end{proof}
+
+The following consequence of bell shape is what the rest of the proof uses. It says that after a point of strict
+concavity, the slope of a bell-shaped sequence that vanishes on the right can never again exceed both its value
+there and $0$.
+
+\begin{lemma}\label{lem:key}
+Let $v$ be bell-shaped with $v(j)=0$ for all sufficiently large $j$. If $\Dd v(i)<0$, then
+\[
+\Dl v(k)\le\max\bigl(\Dl v(i),0\bigr)\qquad\text{for every } k\ge i .
+\]
+\end{lemma}
+
+\begin{proof}
+The case $k=i$ is trivial. Suppose $k>i$, $\Dl v(k)>\Dl v(i)$ and $\Dl v(k)>0$. Since
+$\Dl v(k)-\Dl v(i)=\sum_{j=i+1}^{k}\Dd v(j)>0$, there is $j$ with $i<j\le k$ and $\Dd v(j)>0$. Since $v$ vanishes
+far to the right, $\Dl v(m)=0$ for all large $m$, and then $\sum_{l=k+1}^{m}\Dd v(l)=-\Dl v(k)<0$; so there is $l>k$
+with $\Dd v(l)<0$. The indices $i<j<l$ contradict bell shape.
+\end{proof}
+
+We use Lemma~\ref{lem:key} in the following form: if $\Dd v(i)<0$ and $\Dl v(i)\le t$ for some $t\ge0$, then
+$v(i+1+m)\le v(i+1)+tm$ for all $m\ge0$.
+
+\section{Staircases and the backward induction}\label{sec:back}
+
+\begin{definition}\label{def:stair}
+Let $k\ge1$ and $a\in\Z$. A sequence $v$ \emph{begins with a $k$-staircase at $a$} if $v(j)=0$ for all $j<a$,
+$v(a+i)=i+1$ for $0\le i<k$, and $v(a+k)\ge k+2$. That is, read from the left, $v$ is
+$\dots,0,0,1,2,\dots,k$ followed by an entry at least $k+2$.
+\end{definition}
+
+\begin{lemma}\label{lem:back}
+Let $v$ be a nonnegative, finitely supported, bell-shaped sequence and let $k\ge2$. If $\Phi v$ begins with a
+$k$-staircase at $b$, then $v$ begins with a $(k+1)$-staircase at $b-1$.
+\end{lemma}
+
+\begin{proof}
+Let $w=\Phi v$. By hypothesis $w(j)=0$ for $j<b$, $w(b+i)=i+1$ for $0\le i<k$ (in particular $w(b)=1$ and
+$w(b+1)=2$, as $k\ge2$), and $w(b+k)\ge k+2$.
+
+\emph{Step 1: $v(p)=0$ for all $p\le b-2$.} Suppose $v(p)\ge1$ for some $p\le b-2$. Then $w(p)=w(p+1)=0$ since
+$p+1<b$, so $v(p-1)+v(p)\le1$ and $v(p)+v(p+1)\le1$. As $v\ge0$, this gives $v(p)=1$ and $v(p-1)=v(p+1)=0$. So
+$\Dd v(p)=-2<0$ and $\Dl v(p)=-1$, and Lemma~\ref{lem:key} gives $\Dl v(k')\le0$ for all $k'\ge p$. Hence
+$v(m)\le v(p+1)=0$ for all $m\ge p+1$, so $v$ vanishes on $[p+1,\infty)\ni b-1,b$, and $w(b)=0$, a contradiction.
+
+By Step 1, $w(b-1)=\fl{v(b-1)/2}$, and $w(b-1)=0$, so $v(b-1)\in\{0,1\}$.
+
+\emph{Step 2: $v(b-1)\ne0$.} Suppose $v(b-1)=0$. From $w(b)=\fl{v(b)/2}=1$ we get $v(b)\in\{2,3\}$, and from
+$w(b+1)=\fl{(v(b)+v(b+1))/2}=2$ we get $v(b)+v(b+1)\le5$. Hence
+\[
+\Dd v(b)=v(b+1)-2v(b)\le 5-3v(b)<0,\qquad \Dl v(b)=v(b+1)-v(b)\le5-2v(b)\le1,
+\]
+and $v(b+1)\le 5-v(b)\le 3$. Lemma~\ref{lem:key} (with $t=1$) gives $v(b+1+m)\le 3+m$ for $m\ge0$. Since $k\ge2$,
+we may take $m=k-2$ and $m=k-1$:
+\[
+w(b+k)=\fl{\tfrac{v(b+k-1)+v(b+k)}{2}}\le\fl{\tfrac{(k+1)+(k+2)}{2}}=k+1<k+2,
+\]
+a contradiction.
+
+\emph{Step 3: the staircase.} So $v(b-1)=1$. Put $a=b-1$. We show by induction on $i$ that $v(a+i)=i+1$ for
+$0\le i\le k$. The case $i=0$ holds. Let $0\le i\le k-1$ and assume $v(a+i')=i'+1$ for $0\le i'\le i$. Since $i<k$,
+\[
+i+1=w(b+i)=w(a+i+1)=\fl{\tfrac{(i+1)+v(a+i+1)}{2}},
+\]
+so $v(a+i+1)\in\{i+1,i+2\}$. Suppose $v(a+i+1)=i+1$. The left neighbour $v(a+i-1)$ equals $i$ (for $i\ge1$ by the
+induction hypothesis, for $i=0$ by Step 1), so
+\[
+\Dd v(a+i)=(i+1)-2(i+1)+i=-1<0,\qquad \Dl v(a+i)=0 .
+\]
+Lemma~\ref{lem:key} (with $t=0$) gives $v(m)\le i+1$ for all $m\ge a+i+1$. As $a+k\ge a+i+1$,
+\[
+w(b+k)=\fl{\tfrac{v(a+k)+v(a+k+1)}{2}}\le i+1\le k<k+2,
+\]
+a contradiction. Hence $v(a+i+1)=i+2$, which completes the induction.
+
+Finally, $k+2\le w(b+k)=\fl{(v(a+k)+v(a+k+1))/2}=\fl{(k+1+v(a+k+1))/2}$ gives $v(a+k+1)\ge k+3$. Together with
+Step 1 ($v(j)=0$ for $j<a$) and Step 3, $v$ begins with a $(k+1)$-staircase at $a=b-1$.
+\end{proof}
+
+Fix an integer $c\ge0$ and let
+\[
+u_0=c\,\delta_0,\qquad u_{r+1}=\Phi u_r\quad(r\ge0).
+\]
+Every $u_r$ is nonnegative and vanishes outside $[0,r]$ (by induction on $r$), and every $u_r$ is bell-shaped, by
+Proposition~\ref{prop:bell} and the bell shape of $c\,\delta_0$.
+
+\begin{corollary}\label{cor:nostair}
+For every $r\ge0$ and every $k\ge2$, no $u_r$ begins with a $k$-staircase.
+\end{corollary}
+
+\begin{proof}
+Suppose $u_r$ begins with a $k$-staircase with $k\ge2$. Applying Lemma~\ref{lem:back} to
+$u_{r-1},u_{r-2},\dots,u_0$ in turn (each is nonnegative, finitely supported and bell-shaped), $u_0$ begins with a
+$(k+r)$-staircase. Since $k+r\ge2$, $u_0$ then has the two nonzero entries $1$ and $2$ at consecutive positions; but
+$u_0=c\,\delta_0$ has at most one nonzero entry.
+\end{proof}
+
+\section{Row lengths}\label{sec:rows}
+
+From now on $M\ge2$, $F=F^{(M)}$, and $u_r$ is the sequence of Section~\ref{sec:back} with $c=\fl{M/2}\ge1$.
+
+\begin{lemma}\label{lem:bridge}
+For every $r\ge0$ and $j\in\Z$, $u_r(j)=\fl{F(j,r-j)/2}$ (both sides are $0$ unless $0\le j\le r$). Moreover, for
+$0\le x\le r+1$,
+\begin{equation}\label{eq:bridge}
+F(x,r+1-x)=u_r(x-1)+u_r(x).
+\end{equation}
+\end{lemma}
+
+So $u_r(j)$ is the number of times the vertex $(j,r-j)$ fires.
+
+\begin{proof}
+By induction on $r$. For $r=0$, $\fl{F(0,0)/2}=\fl{M/2}=c=u_0(0)$. Suppose $u_r(j)=\fl{F(j,r-j)/2}$ for all $j$. For
+$0\le x\le r+1$, \eqref{eq:rec} at $(x,r+1-x)$ gives
+\[
+F(x,r+1-x)=\fl{\tfrac{F(x-1,r-(x-1))}{2}}+\fl{\tfrac{F(x,r-x)}{2}}=u_r(x-1)+u_r(x),
+\]
+where for $x=0$ and $x=r+1$ the out-of-range term is $0$ on both sides. This is~\eqref{eq:bridge}, and dividing by
+$2$ gives $\fl{F(x,r+1-x)/2}=(\Phi u_r)(x)=u_{r+1}(x)$. Outside $0\le x\le r+1$ both sides vanish.
+\end{proof}
+
+\begin{lemma}\label{lem:shape}
+Define $a_0=0$ and, for $r\ge0$, $a_{r+1}=a_r$ if $u_r(a_r)\ge2$ and $a_{r+1}=a_r+1$ otherwise. Then for every $r$,
+$u_r(j)=u_r(r-j)$ for all $j$, and
+\[
+u_r(j)>0\iff a_r\le j\le r-a_r .
+\]
+\end{lemma}
+
+\begin{proof}
+Symmetry follows by induction:
+$u_{r+1}(r+1-j)=\fl{(u_r(r-j)+u_r(r+1-j))/2}=\fl{(u_r(j)+u_r(j-1))/2}=u_{r+1}(j)$.
+
+For the support, the case $r=0$ holds because $c\ge1$. Assume $u_r>0$ exactly on $[a,b]$, where $a=a_r$ and
+$b=r-a$. If $a>b$, then $u_r=0$, so $u_{r+1}=0$, $a_{r+1}=a+1$, and $[a+1,(r+1)-(a+1)]$ is also empty. Let $a\le b$.
+For $a+1\le j\le b$ both $u_r(j-1)$ and $u_r(j)$ are at least $1$, so $u_{r+1}(j)\ge1$. Further
+$u_{r+1}(a)=\fl{u_r(a)/2}$ and $u_{r+1}(b+1)=\fl{u_r(b)/2}=\fl{u_r(a)/2}$ by symmetry, and $u_{r+1}(j)=0$ for
+$j<a$ and for $j>b+1$. If $u_r(a)\ge2$, then $u_{r+1}>0$ exactly on $[a,b+1]=[a_{r+1},(r+1)-a_{r+1}]$. If $u_r(a)=1$,
+then $u_{r+1}>0$ exactly on $[a+1,b]=[a_{r+1},(r+1)-a_{r+1}]$ (empty if $a=b$).
+\end{proof}
+
+Put $W_r=r+2-2a_r$. By Lemma~\ref{lem:shape}, $u_r\ne0$ if and only if $W_r\ge2$, in which case $u_r$ has exactly
+$W_r-1$ nonzero entries. Also $W_0=2$, and
+\begin{equation}\label{eq:W}
+W_{r+1}=\begin{cases}W_r+1 & \text{if } u_r(a_r)\ge2,\\ W_r-1 & \text{otherwise.}\end{cases}
+\end{equation}
+If $u_r>0$ exactly on $[a,b]$, then by~\eqref{eq:bridge} $F(x,r+1-x)>0$ exactly for $a\le x\le b+1$. Hence
+\begin{equation}\label{eq:len}
+\ell_0=1,\qquad \ell_{r+1}=\begin{cases}W_r&\text{if }W_r\ge2,\\0&\text{otherwise.}\end{cases}
+\end{equation}
+
+\begin{lemma}\label{lem:term}
+Some $u_r$ is zero.
+\end{lemma}
+
+\begin{proof}
+Let $S_r=\sum_j u_r(j)\ge0$. Since $2\fl{t/2}\le t$, we have
+$2S_{r+1}\le\sum_j\bigl(u_r(j-1)+u_r(j)\bigr)=2S_r$, so $S_{r+1}\le S_r$. Let $u_r\ne0$ and $e=u_r(a_r)\ge1$. If
+$e=1$, the term $j=a_r$ of $S_{r+1}$ is $\fl{(0+1)/2}=0$, which is half a unit below $(u_r(a_r-1)+u_r(a_r))/2$; so
+$S_{r+1}<S_r$. If $e\ge2$, then $a_{r+1}=a_r$ and $u_{r+1}(a_{r+1})=\fl{e/2}<e$. So as long as $u_r\ne0$, the pair
+$(S_r,u_r(a_r))$ of nonnegative integers strictly decreases in the lexicographic order. That order is a well-order,
+so $u_r=0$ for some $r$.
+\end{proof}
+
+By Lemma~\ref{lem:term} there is a least $R$ with $W_R\le1$. Since $W_0=2$ and $W$ moves by $\pm1$, we have $R\ge1$,
+$W_{R-1}=2$, $W_R=1$, and $W_r\ge2$ for $r<R$. Once $u_r=0$ all later $u_{r'}$ are zero, so $W_r\le1$ for all
+$r\ge R$. By~\eqref{eq:len}, rows $0,\dots,R$ of $F$ are nonzero and all later rows are zero:
+\begin{equation}\label{eq:N}
+N=R+1,\qquad \ell_1=W_0=2,\qquad \ell_{N-1}=W_{R-1}=2,\qquad \ell_{i+1}-\ell_i=\pm1\ \ (0\le i\le N-2).
+\end{equation}
+
+\begin{proposition}\label{prop:noddu}
+There is no $r\ge0$ with $W_{r+1}=W_r-1$, $W_{r+2}=W_r-2$, $W_{r+3}=W_r-1$ and $W_{r+2}\ge2$.
+\end{proposition}
+
+\begin{proof}
+Suppose there is such an $r$, and let $a=a_r$ and $v=u_r$. Since $W_r\ge W_{r+1}\ge W_{r+2}\ge2$, the rows
+$u_r,u_{r+1},u_{r+2}$ are nonzero, so their entries at their left ends $a_r,a_{r+1},a_{r+2}$ are positive.
+
+The first down step means $v(a)\le1$ by~\eqref{eq:W}, so $v(a)=1$ and $a_{r+1}=a+1$. The second down step means
+$u_{r+1}(a+1)=1$, that is $\fl{(1+v(a+1))/2}=1$, so $v(a+1)\in\{1,2\}$; and $a_{r+2}=a+2$. The up step means
+$u_{r+2}(a+2)\ge2$. Since $u_{r+1}(a+1)=1$,
+\[
+u_{r+2}(a+2)=\fl{\tfrac{1+u_{r+1}(a+2)}{2}}\ge2\iff u_{r+1}(a+2)\ge3\iff v(a+1)+v(a+2)\ge6 .
+\]
+If $v(a+1)=2$, then $v(a+2)\ge4$, and since $v$ vanishes left of $a$ it begins with a $2$-staircase at $a$,
+contradicting Corollary~\ref{cor:nostair}. If $v(a+1)=1$, then $v(a+2)\ge5$, while
+$\Dd v(a)=1-2+0<0$ and $\Dl v(a)=0$. Lemma~\ref{lem:key} gives $\Dl v(a+1)\le0$, but $\Dl v(a+1)=v(a+2)-1\ge4$.
+\end{proof}
+
+\section{Proof of the theorems}\label{sec:proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:general}]
+Part (a) is~\eqref{eq:N}, with $N$ finite by Lemma~\ref{lem:term}.
+
+(b) Suppose $i+3\le N-1$ and the lengths go down, down, up at $i$. The first step of $F$ is up ($\ell_1=\ell_0+1$),
+so $i\ge1$. Put $r=i-1$. By~\eqref{eq:len} and~\eqref{eq:N}, $\ell_{i+m}=W_{r+m}$ for $0\le m\le3$, so
+$W_{r+1}=W_r-1$, $W_{r+2}=W_r-2$ and $W_{r+3}=W_r-1$; and $W_{r+2}=\ell_{i+2}\ge2$ because row $i+2\le N-1$ is
+nonzero (by~\eqref{eq:len} every nonzero row other than row $0$ has length at least $2$). This contradicts
+Proposition~\ref{prop:noddu}.
+
+(c) Since $\ell_1=2$, we have $L\ge2>\ell_0$, so $s\ge1$. We claim that every step from $s$ to $N-1$ is a down step.
+If $s=N-1$ there is nothing to prove. Otherwise $\ell_{s+1}\ne L+1$ because $L$ is the maximum, so
+$\ell_{s+1}=L-1$. Suppose some later step is up, and let $s+d$ be the first index with $s+d\le N-2$ and
+$\ell_{s+d+1}=\ell_{s+d}+1$; then $d\ge1$ and the steps at $s,\dots,s+d-1$ are down. If $d=1$, then
+$\ell_{s+2}=L$, contradicting the choice of $s$. If $d\ge2$, the steps at $s+d-2$, $s+d-1$, $s+d$ are down, down,
+up, contradicting (b). This proves the claim, so $\ell_i=L-(i-s)$ for $s\le i\le N-1$. Taking $i=N-1$ and using
+$\ell_{N-1}=2$ gives $N-s=L-1$.
+
+The rows $s,\dots,N-1$ satisfy the condition of Definition~\ref{def:bt}, so $J\ge N-s$. If $J>N-s$, the condition
+would include $i=s-1$ and give $\ell_{s-1}=\ell_s+1=L+1$, which is impossible. Hence $J=N-s=L-1$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Apply Theorem~\ref{thm:general}(c) with $M=2^n\ge2$.
+\end{proof}
+
+\begin{remark}\label{rem:local}
+The backward induction cannot be replaced by local information about a single row. The row
+\[
+(2,4,8,10,10,8,4,2)
+\]
+is symmetric, increases by at least $2$ up to the middle (the conditions of~\cite[Theorem 6.1]{IKL} for a row of
+odd index), and its firing counts $(1,2,4,5,5,4,2,1)$ are bell-shaped. Yet under the rule~\eqref{eq:rec} it is
+followed by rows of lengths $9,8,7,8,7,6,5,4,3,2$, a down-down-up. Its firing counts begin with a $2$-staircase, so by
+Corollary~\ref{cor:nostair} the row occurs in no $F^{(M)}$; but excluding it needs the whole history back to row $0$.
+\end{remark}
+
+
+\section{The Lean formalisation}\label{sec:lean}
+
+The proof of Theorem~\ref{thm:main} is formalised in Lean~4~\cite{Lean4} (version 4.33.1) with Mathlib~\cite{mathlib}
+(the revision pinned for Lean 4.33.1, commit \tw{0df444a}). The development consists of three files in the
+directory \tw{lean} of the repository~\cite{OMP}, plus a file of sanity tests.
+\begin{itemize}
+\item \tw{ChipFireCore.lean}: floor-averaging and bell shape (Section~\ref{sec:bell}) and the backward induction
+(Section~\ref{sec:back}), for arbitrary integer sequences and an arbitrary start $c\,\delta_0$.
+\item \tw{ChipFireModel.lean}: the process $u_r$, its support and the widths $W_r$, termination, and
+Proposition~\ref{prop:noddu}, again for arbitrary $c\ge1$.
+\item \tw{ChipFire.lean}: the table $F_n$, row lengths, the bottom triangle, the bridge
+(Lemma~\ref{lem:bridge} and~\eqref{eq:len}) for $c=2^{n-1}$, the argument of Section~\ref{sec:proof}, and the main
+theorem.
+\item \tw{Sanity.lean}: evaluations (not proofs) showing that the Lean $F_4$ is the table of
+Figure~\ref{fig:F4}, and the row lengths for $n=4,5$.
+\end{itemize}
+
+\begin{table}[tb]
+\centering
+\small
+\begin{tabular}{ll}
+\toprule
+This paper & Lean name \\
+\midrule
+Lemma~\ref{lem:local} & \tw{local\_pos}, \tw{local\_neg}\\
+Proposition~\ref{prop:bell} & \tw{bell\_step}\\
+Lemma~\ref{lem:key} & \tw{bell\_key}\\
+Lemma~\ref{lem:back} & \tw{isB\_back}\\
+Corollary~\ref{cor:nostair} & \tw{no\_isB}\\
+Lemma~\ref{lem:shape} & \tw{U\_symm}, \tw{U\_shape}\\
+Lemma~\ref{lem:term} & \tw{terminates}\\
+Proposition~\ref{prop:noddu} & \tw{no\_DDU}\\
+Lemma~\ref{lem:bridge}, \eqref{eq:len} ($M=2^n$) & \tw{F\_half}, \tw{F\_eq}, \tw{rowLen\_succ}\\
+Theorem~\ref{thm:general}(c) for sequences & \tw{combi}\\
+Theorem~\ref{thm:main} & \tw{exists\_bottom}, \tw{conjecture\_7\_3}, \tw{conjecture\_7\_3\_nonvacuous}\\
+\bottomrule
+\end{tabular}
+\caption{Results of this paper and their Lean counterparts (all in the namespace \tw{ChipFire}).}
+\label{tab:lean}
+\end{table}
+
+Figure~\ref{fig:lean} shows the definitions and the main theorem verbatim, with proofs omitted.
+\begin{figure}[tb]
+\begin{Verbatim}[fontsize=\footnotesize,frame=single,framesep=2mm,samepage=true]
+def F (n : ℕ) : ℕ → ℕ → ℕ
+  | 0, 0 => 2 ^ n
+  | x + 1, 0 => F n x 0 / 2
+  | 0, y + 1 => F n 0 y / 2
+  | x + 1, y + 1 => F n x (y + 1) / 2 + F n (x + 1) y / 2
+def rowLen (n i : ℕ) : ℕ :=
+  ((Finset.range (i + 1)).filter (fun x => F n x (i - x) ≠ 0)).card
+def NumRows (n N : ℕ) : Prop := ∀ i, rowLen n i ≠ 0 ↔ i < N
+def Longest (n L : ℕ) : Prop := (∀ i, rowLen n i ≤ L) ∧ ∃ i, rowLen n i = L
+def Decr (n N J : ℕ) : Prop :=
+  ∀ i, N - J ≤ i → i + 1 < N → rowLen n (i + 1) + 1 = rowLen n i
+def BottomTriangle (n N J : ℕ) : Prop :=
+  J ≤ N ∧ Decr n N J ∧ ∀ J', J < J' → J' ≤ N → ¬ Decr n N J'
+
+theorem conjecture_7_3 (n N L J : ℕ) (hn : 1 ≤ n) (hN : NumRows n N)
+    (hL : Longest n L) (hJ : BottomTriangle n N J) : J = L - 1
+theorem conjecture_7_3_nonvacuous (n : ℕ) (hn : 1 ≤ n) :
+    ∃ N L J, NumRows n N ∧ Longest n L ∧ BottomTriangle n N J
+\end{Verbatim}
+\caption{The Lean definitions of $F_n$, row length and bottom triangle, and the statement of the main theorem
+(file \tw{ChipFire.lean}, namespace \tw{ChipFire}).}
+\label{fig:lean}
+\end{figure}
+Here \tw{/} is division of natural numbers, which rounds down, so \tw{F} is the recurrence~\eqref{eq:rec} with
+$M=2^n$. The predicate \tw{BottomTriangle n N J} says that $J$ is the largest $J\le N$ satisfying the condition of
+Definition~\ref{def:bt}. (The Lean version also admits $J=0$, but $J=1$ always qualifies, so the largest value is
+the same.) The subtraction \tw{L - 1} is truncated subtraction on $\N$; this is harmless, since \tw{exists\_bottom}
+proves $J+1=L$. The second theorem shows that the hypotheses of the first can be met for every $n\ge1$.
+
+\emph{Trusted base.} The command \tw{\#print axioms} reports \tw{propext}, \tw{Classical.choice} and \tw{Quot.sound}
+for both theorems, the standard axioms of Lean and Mathlib. The files contain no \tw{sorry}, \tw{native\_decide},
+\tw{axiom}, \tw{implemented\_by}, \tw{extern}, \tw{unsafe} or \tw{opaque}, and no finite case check by \tw{decide}:
+the proof is uniform in $n$. The files were checked by the Lean elaborator, whose kernel checks every declaration;
+no separate replay with an external checker was run. A clean rebuild of the three files, with Mathlib prebuilt, took
+about $70$ seconds of wall-clock time (about $30$ seconds of CPU time) on a shared Linux workstation.
+
+\emph{Faithfulness.} Two points are not covered by the formal proof.
+\begin{enumerate}
+\item The Lean \tw{F} is the recurrence~\eqref{eq:rec}, not the chip-firing game. That the recurrence describes the
+game, and is independent of the firing order, is~\cite[Lemma 2.3 and \S4.1]{IKL}; it is not formalised.
+\item Only the case $M=2^n$ of Theorem~\ref{thm:general} is formalised end to end. The results of
+Sections~\ref{sec:bell}--\ref{sec:rows} about the sequences $u_r$ are formalised for every start value $c\ge1$, but
+the bridge to the table $F$ is written only for $c=2^{n-1}$.
+\end{enumerate}
+
+\section{Computational evidence}\label{sec:comp}
+
+The proofs above do not depend on any computation. We record the following checks, which were run as tests of the
+argument and of the definitions.
+
+\emph{The invariants, $n\le33$.} A C program with exact $128$-bit arithmetic (\tw{code/check.c} in~\cite{OMP}) runs the
+process $u_r$ for $M=2^n$, $1\le n\le33$. For every row it checks bell shape, the absence of $k$-staircases with
+$k\ge2$, that the support is an interval and that the row is symmetric. For the length sequence it checks that the
+steps are $\pm1$, that there is no down-down-up, and that $J=L-1$. All checks pass. Table~\ref{tab:data} lists $N$
+and $L$; in every case $J=L-1$. The values of $N$ for $n\le15$ agree with those listed in~\cite[\S6.3]{IKL}
+(OEIS A390129~\cite{OEIS}), and the values of $L$ for $n\le17$ with those listed in~\cite[\S6.2]{IKL} (OEIS
+A390355~\cite{OEIS}).
+
+\emph{An independent implementation, $n\le24$.} A Python program (\tw{code/indep\_check.py}), written for this paper
+and sharing no code with \tw{check.c}, computes $F_n$ directly from~\eqref{eq:rec} rather than through $u_r$, and the bottom
+triangle directly from Definition~\ref{def:bt}. For $1\le n\le24$ it reproduces the values of $N$, $L$ and $J$ in
+Table~\ref{tab:data} and finds no down-down-up.
+
+\emph{Other initial piles.} A second script (\tw{code/extra\_checks.py}) computes $F^{(M)}$ from~\eqref{eq:rec} and
+confirms all three parts of Theorem~\ref{thm:general} for every $M$ with $2\le M\le3000$. It also computes the
+lengths in Remark~\ref{rem:local}.
+
+\emph{The game itself.} For $1\le n\le7$ the same script simulates the chip-firing game with firings in a random order and
+compares the total number of chips received at each vertex with~\eqref{eq:rec}; they agree, as~\cite[Lemma 2.3]{IKL}
+guarantees.
+
+\emph{The lemmas.} A script in~\cite{OMP} (\tw{code/lemmas.py}) checks Lemma~\ref{lem:local} for all $(a,b,c,d)\in[-12,12]^4$, Proposition~\ref{prop:bell}
+for all $10{,}914$ bell-shaped nonnegative sequences of length at most $6$ with entries at most $7$, and
+Proposition~\ref{prop:bell} and Lemma~\ref{lem:back} on about $3.3$ million random bell-shaped sequences, and finds no
+counterexample.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{rrr@{\qquad}rrr@{\qquad}rrr}
+\toprule
+$n$ & $N$ & $L$ & $n$ & $N$ & $L$ & $n$ & $N$ & $L$\\
+\midrule
+1 & 2 & 2 & 12 & 362 & 24 & 23 & 57562 & 288\\
+2 & 4 & 3 & 13 & 570 & 30 & 24 & 91354 & 363\\
+3 & 6 & 4 & 14 & 906 & 37 & 25 & 145028 & 457\\
+4 & 10 & 5 & 15 & 1430 & 46 & 26 & 230102 & 575\\
+5 & 16 & 6 & 16 & 2272 & 58 & 27 & 365296 & 725\\
+6 & 24 & 7 & 17 & 3600 & 73 & 28 & 579822 & 913\\
+7 & 38 & 8 & 18 & 5710 & 92 & 29 & 920430 & 1150\\
+8 & 60 & 10 & 19 & 9072 & 115 & 30 & 1460994 & 1448\\
+9 & 92 & 13 & 20 & 14390 & 145 & 31 & 2319002 & 1824\\
+10 & 144 & 15 & 21 & 22838 & 182 & 32 & 3681214 & 2298\\
+11 & 226 & 19 & 22 & 36254 & 229 & 33 & 5843546 & 2896\\
+\bottomrule
+\end{tabular}
+\caption{The number $N$ of nonzero rows and the length $L$ of the longest row of $F_n$. In every case the bottom
+triangle has $J=L-1$ rows.}
+\label{tab:data}
+\end{table}
+
+\section{Further results}\label{sec:further}
+The same methods give more information on the shape of $F_n$ and on the number of rows. We state these results here
+without proof; statements, proofs and programs are in the directory \tw{extension} of the repository~\cite{OMP}. Let
+$n\ge1$, let $F_n$ have $N$ nonzero rows and longest row length $L$, and let $f$ and $s$ be the first and the last index
+with $\ell_f=\ell_s=L$.
+
+\emph{Kernel-checked in Lean} (file \tw{extension/lean/ChipFire2.lean}, standard axioms only).
+\begin{enumerate}
+\item (\tw{rectangle}) $\ell_i<L$ for $i<f$; the lengths of rows $f,\dots,s$ alternate $L,L-1,L,\dots,L$; the rows
+$s,\dots,N-1$ form the bottom triangle; $\ell_{i+2}\ge\ell_i$ for $i\le s-2$; and $N=s+L-1$. This confirms the
+observations of~\cite[\S4.3]{IKL} that $F_n$ ends with a ``rectangle'' followed by the bottom triangle and that the
+rectangle is the widest part.
+\item (\tw{numRows\_sq}, \tw{numRows\_lt}) $(N-2x)^2(3x+1)\le 4^n$ for every $x\ge1$, and hence
+$N<3\cdot4^{\lceil n/3\rceil}$; compare the bound $N\le n+\binom{n}{\lfloor n/2\rfloor}$ of~\cite[Proposition 6.5]{IKL}.
+\item (\tw{chips\_le}) $2^n\le(N-1)L$.
+\end{enumerate}
+
+\emph{Proved on paper only.} $N^{1/n}\to4^{1/3}$ and $L^{1/n}\to2^{1/3}$, so the exponential growth rates of the
+sequences A390129 and A390355~\cite{OEIS} are $4^{1/3}$ and $2^{1/3}$. Numerically $N/4^{n/3}\approx1.3931$ and
+$L/2^{n/3}\approx1.4134$ for $n=40$; whether these ratios converge is open.
+
+\emph{Computer evidence only.} An explicit formula for the rows $s-(m-1)(L-3)$, $m=1,2,3,4$, as four ``tent'' rows
+(row $s-3(L-3)$ starts the last $4L-10$ rows of $F_n$) holds for $n=7,8$ and $10\le n\le36$ and fails for $n=9$. We
+state it as a conjecture, not as a result.
+
+\section*{Acknowledgements}
+The author thanks Ryota Inagaki, Tanya Khovanova and Austin Luo for posing Conjecture~\ref{conj:IKL} and for the
+detailed computations and figures in~\cite{IKL}, which made the problem easy to approach.
+
+\section*{AI use statement}
+The proof and its Lean formalisation were produced with AI agents (Anthropic's Claude models) under the author's
+direction; details are in Section~\ref{sec:ai}. The author takes responsibility for the content of this paper. The
+correctness of Theorem~\ref{thm:main}, as formalised in Section~\ref{sec:lean}, is certified by the Lean kernel.
+
+\section*{Code availability}
+The Lean development (directory \tw{lean}), the programs \tw{check.c}, \tw{lemmas.py}, \tw{indep\_check.py} and
+\tw{extra\_checks.py} (directory \tw{code}), and their outputs are available in the repository
+\url{https://github.com/12fn/chipfire-bottom-triangle}~\cite{OMP}.
+
+{\small
+\begin{thebibliography}{9}
+
+\bibitem{IKL}
+R.~Inagaki, T.~Khovanova and A.~Luo, \emph{Chip-firing on the lattice of nonnegative integer points}, preprint,
+arXiv:2601.09125v2 [math.CO], 2026. Numbering of results refers to version~2.
+
+\bibitem{Lean4}
+L.~de~Moura and S.~Ullrich, \emph{The Lean 4 theorem prover and programming language}, in: Automated Deduction --
+CADE 28, Lecture Notes in Comput. Sci. \textbf{12699}, Springer, 2021, pp.~625--635.
+
+\bibitem{mathlib}
+The mathlib Community, \emph{The Lean mathematical library}, in: Proceedings of the 9th ACM SIGPLAN International
+Conference on Certified Programs and Proofs (CPP 2020), ACM, 2020, pp.~367--381.
+
+\bibitem{OEIS}
+OEIS Foundation Inc., \emph{The On-Line Encyclopedia of Integer Sequences}, sequences A390129 and A390355,
+\url{https://oeis.org}.
+
+\bibitem{OMP}
+F.~Norris, \emph{chipfire-bottom-triangle}: Lean development, programs and outputs for this paper,
+\url{https://github.com/12fn/chipfire-bottom-triangle}, 2026.
+
+\end{thebibliography}}
+
+\end{document}

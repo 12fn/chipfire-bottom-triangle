@@ -1,0 +1,27 @@
+# Lean build outputs
+.lake/
+olean/
+build/
+*.olean
+*.ilean
+*.olean.tmp
+# compiled programs
+*.o
+a.out
+check
+# Python
+__pycache__/
+*.pyc
+# LaTeX
+paper/*.aux
+paper/*.log
+paper/*.toc
+*.synctex.gz
+# OS
+.DS_Store
+# extension: compiled programs and run outputs
+extension/stats
+extension/tent
+extension/hbound
+extension/out/
+*.new

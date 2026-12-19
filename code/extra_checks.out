@@ -1,0 +1,9 @@
+(1) M = 2..3000: failures = 0
+(2) n = 1: random-order game agrees with the recurrence: True
+(2) n = 2: random-order game agrees with the recurrence: True
+(2) n = 3: random-order game agrees with the recurrence: True
+(2) n = 4: random-order game agrees with the recurrence: True
+(2) n = 5: random-order game agrees with the recurrence: True
+(2) n = 6: random-order game agrees with the recurrence: True
+(2) n = 7: random-order game agrees with the recurrence: True
+(3) lengths from the row (2,4,8,10,10,8,4,2): [8, 9, 8, 7, 8, 7, 6, 5, 4, 3, 2]

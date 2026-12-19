@@ -1,0 +1,3 @@
+Lemma 1 violations in [-12,12]^4: 0
+Lemma 2 exhaustive (len<=6, values<=7): bell seqs 10914 violations 0
+random bell seqs 3333585 violations (Lemma 2 or 4) 0 cases with step(v) of type B_k: 164430

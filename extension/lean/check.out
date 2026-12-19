@@ -1,0 +1,20 @@
+forbidden-token scan (expect no lines):
+== ChipFireCore
+lean/ChipFireCore.lean:361:41: warning: Used `tac1 <;> tac2` where `(tac1; tac2)` would suffice
+Note: This linter can be disabled with `set_option linter.unnecessarySeqFocus false`
+'ChipFire.bell_step' depends on axioms: [propext, Quot.sound]
+'ChipFire.isB_back' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ChipFire.no_isB' depends on axioms: [propext, Classical.choice, Quot.sound]
+== ChipFireModel
+'ChipFire.no_DDU' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ChipFire.terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+== ChipFire
+'ChipFire.conjecture_7_3' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ChipFire.conjecture_7_3_nonvacuous' depends on axioms: [propext, Classical.choice, Quot.sound]
+== ChipFire2
+'ChipFire.rectangle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ChipFire.numRows_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ChipFire.F_le_binom' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ChipFire.numRows_sq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ChipFire.numRows_lt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ChipFire.chips_le' depends on axioms: [propext, Classical.choice, Quot.sound]
