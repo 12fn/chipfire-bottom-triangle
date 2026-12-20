@@ -149,6 +149,12 @@ Lean listing; install that font (for example the `fonts-dejavu` package) if it i
 
 ## Prior work and credit
 
+**Prior-work audit (audited 19 December 2026).**
+
+[Inagaki, Khovanova and Luo](https://arxiv.org/pdf/2601.09125v2#page=15) reported observations through n = 12 and proved properties of minimal rows and one-step length changes. [Formal Papers](https://github.com/google-deepmind/formal-papers-2026/blob/74af66e0efa81b88015ad1a417c9749fe05e2636/arxiv/2601.09125/Papers/arxiv_2601_09125/BottomTriangle.lean#L739-L754) ([5 and 7 December 2026](https://github.com/google-deepmind/formal-papers-2026/commits/main/arxiv/2601.09125)) stated the general proposition in Lean and proved it for 1 ≤ n ≤ 9. [A390129](https://oeis.org/A390129) and [A390355](https://oeis.org/A390355) give row counts through 37 and maximum lengths through 36 without determining intermediate shapes.
+
+The audit found no earlier general proof of the bottom-triangle equality or the [extension](extension/) giving the alternating rectangle, N = s + L − 1, N < 3·4^⌈n/3⌉ and both root-growth limits. The auxiliary bound 2ⁿ ≤ (N−1)L follows directly by counting stable chips.
+
 The conjecture, the definitions and the computations that motivated it are due to R. Inagaki, T. Khovanova and A. Luo
 (arXiv:2601.09125v2); part (a) of Theorem 1.3 for M = 2^n is their Theorem 6.2 and the discussion after their
 Proposition 7.2 (our proof of it is independent). The sequences of N and L are OEIS A390129 and A390355. We are not
